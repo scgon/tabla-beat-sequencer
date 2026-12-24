@@ -1,0 +1,34 @@
+/* Smaller screens and reduced motion. Loaded last so it overrides the other stylesheets. */
+
+@media (max-width: 1080px) {
+    .stage-main { grid-template-columns: 1fr 1fr; gap: 8px 32px; }
+    .drums { grid-column: 1 / -1; grid-row: 1; }
+}
+
+@media (max-width: 720px) {
+    :root { --row: 40px; }
+    .topbar { flex-direction: column; align-items: stretch; }
+    .stage-main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .taal { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    .taal-name, .taal-deva, .taal-shape { grid-column: 1; }
+    .now { grid-column: 2; grid-row: 1 / 4; margin: 0; text-align: right; }
+    .controls { grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+    .btn-play { grid-column: 1 / -1; }
+    #beatsDial:not([hidden]) + #cyclesDial { grid-column: 1 / -1; }
+    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .toolbar .push { margin-left: 0; }
+    .tool-btn { padding-inline: 2px; font-size: 15px; white-space: nowrap; }
+    #splitAllBtn { min-width: 0; grid-column: span 2; }
+    .weights { grid-column: 1 / -1; }
+    .weights button { flex: auto; justify-content: center; gap: 4px; padding-inline: 6px; }
+
+    .sequencer { padding-inline: 8px; gap: 0 6px; }
+    .track-label { grid-template-columns: 32px 1fr; }
+    .track-label .deva { display: none; }
+    .row-weight { width: 36px; padding: 0; justify-content: center; }
+    .row-weight span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+}

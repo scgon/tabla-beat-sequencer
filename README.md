@@ -75,7 +75,7 @@ the most consistent browser behavior.
 
 Every stroke is synthesized from the vibration modes of a tabla head plus a
 short burst of finger noise. The values live in the `STROKES` table in
-`index.html`: each mode has a frequency, a level, and a fade time.
+`js/strokes.js`: each mode has a frequency, a level, and a fade time.
 
 They were set by measuring recorded strokes from several players and tablas:
 
@@ -99,11 +99,33 @@ The reference recordings are the
 - Vanilla JavaScript
 - Web Audio API
 
-The complete application, including its JavaScript, is contained in
-[index.html](/Users/shaan/CodingProjects/WebstormProjects/tabla-beat-sequencer/index.html).
+## Project structure
+
+- `index.html`: the page markup
+- `css/`
+  - `base.css`: colours, sizes and page-wide defaults
+  - `stage.css`: the taal, drums and transport
+  - `grid.css`: the toolbar and pattern grid
+  - `dialog.css`: the import dialog
+  - `responsive.css`: smaller screens and reduced motion
+- `js/`
+  - `strokes.js`: the stroke table and synthesis
+  - `audio.js`: audio output and stroke playback
+  - `state.js`: the pattern being edited
+  - `grid.js`: drawing and resizing the step grid
+  - `stage.js`: the drums, cycle ring and taal details
+  - `editing.js`: drag painting and stroke weights
+  - `playback.js`: the scheduler and playhead
+  - `presets.js`: the taal presets
+  - `pattern-text.js`: copying and importing patterns as text
+  - `main.js`: event listeners and startup
+
+The scripts are plain (not ES modules) and share one global scope, so keep
+`main.js` last in `index.html`. `responsive.css` must also stay the last
+stylesheet.
 
 ## Development
 
-There is no build step or runtime dependency. Make changes to `index.html` and
-reload the page in a browser to test them. The repository includes an npm test
+There is no build step or runtime dependency. Edit the files and reload
+the page in a browser to test them. The repository includes an npm test
 placeholder, but the project currently has no automated test suite.

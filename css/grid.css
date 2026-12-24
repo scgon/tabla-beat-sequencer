@@ -1,0 +1,199 @@
+/* Toolbar and pattern grid */
+
+.board { padding-block: 18px 48px; }
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.toolbar .push { margin-left: auto; }
+
+.tool-btn {
+    min-height: 40px;
+    padding: 2px 16px 0;
+    border-radius: 999px;
+    background: var(--panel);
+    font-weight: 600;
+    transition: background 0.15s;
+}
+
+.tool-btn:hover { background: var(--tan); }
+.tool-btn.active { background: var(--teal); color: #fff; }
+#splitAllBtn { min-width: 156px; }
+
+.weights {
+    display: flex;
+    align-items: center;
+    border-radius: 999px;
+    background: var(--panel);
+}
+
+.weights button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 2px 14px 0 10px;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.weights button:hover { background: var(--cell); }
+.weights button[aria-pressed="true"] { background: var(--teal); color: #fff; }
+.weights .glyph { margin-top: -2px; }
+
+.sequencer {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    gap: 0 12px;
+    padding: 8px 14px 14px;
+    border-radius: 22px;
+    background: var(--panel);
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.grid-center { overflow-x: auto; padding-bottom: 8px; scrollbar-color: var(--pink) transparent; }
+.grid-header-spacer { height: var(--beat-head); }
+
+.beat-numbers, .grid-center .track-row { display: grid; column-gap: 3px; }
+.track-row { height: var(--row); margin-bottom: 3px; }
+.track-row.group-start { margin-top: 12px; }
+
+.beat-numbers { height: var(--beat-head); align-items: end; padding-bottom: 6px; }
+
+.beat-num {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    color: var(--ink-soft);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.beat-no {
+    min-width: 28px;
+    padding: 6px 4px 3px;
+    border-radius: 999px;
+    text-align: center;
+}
+
+.beat-num.downbeat { color: var(--pink); font-weight: 800; }
+.beat-num.active-head .beat-no { background: var(--pink); color: #fff; }
+
+/* Later cycles stand apart from the one before and are named above their first beat */
+.cycle-start { margin-left: 9px; }
+.sequencer.multi-cycle { --beat-head: 84px; }
+
+.cycle-name {
+    position: absolute;
+    left: 4px;
+    bottom: calc(100% + 5px);
+    color: var(--teal);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.split-btn {
+    width: 36px;
+    height: 26px;
+    padding-top: 2px;
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-size: 15px;
+    line-height: 1;
+}
+
+.split-btn:hover { background: var(--cell); color: var(--ink); }
+.split-btn:focus-visible { outline-offset: -3px; }
+.split-btn.active { background: var(--teal); color: #fff; }
+
+.track-label {
+    display: grid;
+    grid-template-columns: 32px max-content 1fr;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding-right: 10px;
+    border-radius: 10px;
+    text-align: left;
+    font-weight: 700;
+}
+
+.track-label:hover { background: var(--cell); }
+.track-label:focus-visible { outline-offset: -3px; }
+.track-label .name, .track-label .deva { padding-top: 3px; }
+.track-label .deva { color: var(--ink-soft); font-weight: 500; text-align: right; }
+
+.cell {
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--cell);
+    cursor: pointer;
+}
+
+.cell.alt { background: var(--cell-alt); }
+.cell:hover { background: #fffaf0; }
+.cell.playing { background: var(--teal-pale); }
+
+.split-cells { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+
+/* A stroke is drawn as the drumhead it lands on, rimmed like that drum's cushion:
+   teal bayan with its off-centre syahi, pink dayan, or half and half for both. */
+.glyph {
+    --rim: var(--pink);
+    --at: 50% 50%;
+    --patch: 5px;
+    display: block;
+    flex: none;
+    width: 27px;
+    height: 27px;
+    justify-self: center;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at var(--at), var(--syahi) 0 var(--patch), transparent calc(var(--patch) + 0.8px)),
+        radial-gradient(circle, var(--skin) 0 9px, transparent 9.8px),
+        var(--rim);
+}
+
+.glyph.bayan { --rim: var(--teal-light); --at: 57% 43%; --patch: 4.4px; }
+.glyph.both { --rim: linear-gradient(90deg, var(--teal-light) 50%, var(--pink) 50%); }
+
+.cell .glyph { transform: scale(0); transition: transform 0.14s cubic-bezier(0.34, 1.5, 0.64, 1); }
+.cell.active .glyph, .vel-high > .glyph { transform: scale(1); }
+.cell.active.vel-med .glyph, .vel-med > .glyph { transform: scale(0.76); }
+.cell.active.vel-low .glyph, .vel-low > .glyph { transform: scale(0.52); }
+.cell.active.playing .glyph { filter: drop-shadow(0 0 5px var(--pink)); }
+
+.row-weight {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 108px;
+    padding: 0 8px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.row-weight:hover { background: var(--cell); }
+.row-weight:focus-visible { outline-offset: -3px; }
+.row-weight span { padding-top: 3px; }
+.row-weight .glyph { transition: transform 0.14s; }
+.row-weight.mixed .glyph { opacity: 0.45; }
+
+.hint { margin-top: 12px; color: var(--ink-soft); font-size: 15px; }
+
+.for-touch { display: none; }
+
+@media (pointer: coarse) {
+    .for-touch { display: inline; }
+    .for-mouse { display: none; }
+}
