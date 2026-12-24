@@ -12,10 +12,16 @@ The project is hosted on Cloudflare Pages:
 
 ## Features
 
-- Play and stop patterns with a visual playhead.
-- Edit individual tabla strokes in the step sequencer.
+- Play and stop patterns while the drums light up where each stroke lands and
+  the current beat travels around the rim of the dayan.
+- Tap the drawn tabla to play Na, Tin, TeTe, Ge, and Ke by hand.
+- Edit individual tabla strokes in the step sequencer, as strong, medium, or
+  soft strokes. Each is drawn as the drum it uses: teal for bayan, pink for
+  dayan, half and half for both.
+- Split any beat into two halves, so one beat can hold Dha then TeTe.
 - Adjust tempo from 40 to 480 BPM.
-- Work with different cycle lengths, including 6, 7, 8, 10, and 16 beats.
+- Repeat a taal for up to 8 cycles and vary each one, or build a custom cycle
+  of 1 to 64 beats (up to 128 beats in all).
 - Start from taal presets:
   - Teentaal (Teen Taal)
   - Jhaptaal
@@ -52,12 +58,18 @@ the most consistent browser behavior.
 
 ## How to use
 
-1. Select a taal preset, or begin with the default pattern.
-2. Click cells in the sequencer grid to enable or disable tabla strokes.
-3. Set the tempo and cycle length using the controls at the top.
-4. Press **Play** to hear the pattern and follow the active beat.
-5. Use **Copy Pattern** to save a pattern as text, then use **Import Pattern**
-   to restore it.
+1. Pick a taal at the top. The app opens with Teental.
+2. Click or drag across the grid to add or remove strokes. Choose **Strong**,
+   **Medium**, or **Soft** for new strokes, or right-click a stroke to change it.
+   The button at the end of a row changes every stroke in that row,
+   and the strokes you add to it next.
+3. Click **½** under a beat number to split that beat into two halves, and
+   click it again to join them. **Split all beats** does this for the whole pattern.
+4. Set the tempo and number of cycles beside the drums. A new cycle starts as a
+   copy of the last one. Pick **Custom** to also choose the beats per cycle; it
+   starts from the pattern already in the grid.
+5. Press **Play** or the space bar to hear the pattern, and again to stop.
+6. Use **Copy** to save a pattern as text, then use **Import** to restore it.
 
 ## How the sounds are made
 
