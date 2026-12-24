@@ -28,6 +28,21 @@
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
+        html {
+            scrollbar-color: var(--accent-copper) var(--bg-deep);
+        }
+
+        /* Fallback for browsers without scrollbar-color */
+        @supports not (scrollbar-color: auto) {
+            html::-webkit-scrollbar { width: 10px; }
+            html::-webkit-scrollbar-track { background: var(--bg-deep); }
+
+            html::-webkit-scrollbar-thumb {
+                background: var(--accent-copper);
+                border-radius: 5px;
+            }
+        }
+
         body {
             background: var(--bg-deep);
             color: var(--text-primary);
@@ -236,6 +251,22 @@
         .grid-center {
             min-width: 0;
             overflow-x: auto;
+            scrollbar-color: var(--accent-copper) var(--bg-hover);
+        }
+
+        /* Fallback for browsers without scrollbar-color */
+        @supports not (scrollbar-color: auto) {
+            .grid-center::-webkit-scrollbar { height: 8px; }
+
+            .grid-center::-webkit-scrollbar-track {
+                background: var(--bg-hover);
+                border-radius: 4px;
+            }
+
+            .grid-center::-webkit-scrollbar-thumb {
+                background: var(--accent-copper);
+                border-radius: 4px;
+            }
         }
 
         .grid-center-content {
