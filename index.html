@@ -693,86 +693,221 @@
         if (!audioCtx) {
             audioCtx = new AudioCtx();
             masterGain = null;
-            compressor = null;
         }
+        prepareStrokes();
         if (audioCtx.state === 'suspended') audioCtx.resume();
     }
 
-    // Tabla sound synthesis using lightly detuned membrane modes and filtered attacks.
-    function partial(freq, amp, decay, startTime, options = {}) {
-        const {
-            attack = Math.min(0.002, decay * 0.2),
-            detune = 0.006,
-            startRatio = 1,
-            glide = Math.min(0.05, decay * 0.55),
-        } = options;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        const variedFreq = freq * (1 + (Math.random() * 2 - 1) * detune);
-        const peak = Math.max(0.0001, amp * (0.94 + Math.random() * 0.12));
-        const attackEnd = startTime + Math.max(0.0004, Math.min(attack, decay * 0.35));
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(variedFreq * startRatio, startTime);
-        if (startRatio !== 1) {
-            osc.frequency.exponentialRampToValueAtTime(variedFreq, startTime + Math.max(0.004, glide));
-        }
-        gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.exponentialRampToValueAtTime(peak, attackEnd);
-        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + decay);
-        osc.connect(gain);
-        osc.start(startTime);
-        osc.stop(startTime + decay + 0.03);
-        return gain;
+    // Each stroke is computed as a sum of decaying drumhead modes plus finger noise,
+    // then cached as an audio buffer. Mode ratios, levels and decay times follow
+    // measurements of recorded tabla strokes (see "How the sounds are made" in README).
+    const DAYAN_HZ = 277.18; // C#4; the dayan's partials sit near whole multiples of this
+    const BAYAN_HZ = 88;
+    const STROKE_VARIANTS = 4;
+
+    // modes: [multiple of the drum's base frequency, onset level in dB, seconds to fall 60 dB]
+    // skin:  dense high modes excited by the finger, [from Hz, to Hz, count, dB, seconds to fall 60 dB]
+    // tap:   finger contact noise, [low-pass Hz, dB, seconds to fall 60 dB]
+    const STROKES = {
+        // Rim stroke with the ring finger resting on the head: 3rd harmonic leads.
+        na: {
+            drum: 'dayan', gain: 0.38,
+            modes: [
+                [0.32, -16, 0.2], [1.11, -14, 0.26], [2.003, -14, 2.0], [2.87, -15, 0.32], [3, 0, 0.68], [3.13, -20, 0.32],
+                [4.025, -16, 0.5], [4.86, -17, 0.28], [5.08, -9, 0.28], [6.13, -18, 0.25], [7.2, -19, 0.24],
+                [8.24, -21, 0.2], [9.3, -23, 0.17], [10.7, -25, 0.15],
+            ],
+            skin: [[1700, 9500, 36, -18, 0.08]],
+            tap: [5200, -13, 0.018],
+        },
+        // Lighter stroke inside the rim: 2nd harmonic leads.
+        tin: {
+            drum: 'dayan', gain: 0.35,
+            modes: [
+                [0.32, -12, 0.2], [1.112, -8, 0.3], [2.002, 0, 1.75], [2.17, -16, 0.3], [2.87, -20, 0.3], [3.004, -5, 0.72],
+                [4.04, -19, 0.5], [5.1, -10, 0.28], [6.11, -20, 0.3], [7.17, -18, 0.25], [8.3, -24, 0.18],
+            ],
+            skin: [[1500, 9000, 34, -18, 0.08]],
+            tap: [4200, -16, 0.018],
+        },
+        // Open stroke on the black patch: the fundamental leads and rings longest.
+        tun: {
+            drum: 'dayan', gain: 0.40,
+            modes: [
+                [0.32, -9, 0.2], [1.112, 0, 2.25], [1.996, -22, 0.95], [2.995, -14, 0.78], [4.01, -30, 0.55],
+                [5.05, -24, 0.4], [6, -31, 0.33], [7.18, -32, 0.3],
+            ],
+            skin: [[1300, 8000, 34, -19, 0.07]],
+            tap: [2600, -13, 0.022],
+        },
+        // Flat fingers left on the black patch (Te, Ti, Ra): a dry, unpitched knock.
+        te: {
+            drum: 'dayan', gain: 0.37,
+            modes: [
+                [0.42, -9, 0.12], [0.85, -7, 0.15], [1.06, -3, 0.15], [1.25, -6, 0.15], [1.7, -5, 0.13],
+                [2.04, -2, 0.14], [2.29, -4, 0.13], [2.64, -4, 0.13], [3.24, -8, 0.12], [4.9, -8, 0.12],
+                [5.95, -11, 0.1],
+            ],
+            skin: [[1500, 9000, 36, -18, 0.07]],
+            tap: [4600, -12, 0.018],
+        },
+        // Open bass stroke. The struck head is briefly tighter, so the pitch settles downwards.
+        ge: {
+            drum: 'bayan', gain: 0.46, glide: [0.09, 0.03],
+            modes: [
+                [1, 0, 1.45], [1.45, -26, 0.65], [1.86, -17, 0.75], [1.99, -18, 0.8], [2.39, -17, 0.6],
+                [2.82, -17, 0.6], [3.21, -20, 0.5], [3.6, -20, 0.5], [4.2, -24, 0.4], [4.78, -26, 0.35],
+                [5.6, -27, 0.3], [6.65, -29, 0.25],
+            ],
+            skin: [[700, 5000, 26, -30, 0.07]],
+            tap: [900, -12, 0.03],
+        },
+        // Flat palm left on the bass head (Ke, Kat): a short low slap.
+        ke: {
+            drum: 'bayan', gain: 0.40, glide: [0.05, 0.015],
+            modes: [
+                [0.95, 0, 0.13], [1.31, -3, 0.12], [1.8, -5, 0.12], [2.68, -4, 0.11], [3.3, -5, 0.1],
+                [4.75, -9, 0.09], [5.55, -8, 0.09], [6.4, -9, 0.08], [8.3, -11, 0.08], [10.3, -14, 0.07],
+                [14, -17, 0.06],
+            ],
+            skin: [[1500, 7500, 34, -22, 0.055]],
+            tap: [2800, -8, 0.02],
+        },
+    };
+
+    const dbToGain = db => Math.pow(10, db / 20);
+
+    // Repeatable random numbers, so a drum keeps the same high modes on every stroke.
+    function seededRandom(seed) {
+        return () => {
+            seed = (seed + 0x6D2B79F5) | 0;
+            let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
     }
 
-    function noiseBurst(filterType, filterFreq, filterQ, amp, decay, startTime, options = {}) {
-        const {
-            attack = Math.min(0.001, decay * 0.25),
-            frequencyEnd = filterFreq,
-            qEnd = filterQ,
-        } = options;
-        const bufLen = Math.max(1, Math.ceil(audioCtx.sampleRate * (decay + 0.005)));
-        const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) {
-            d[i] = (Math.random() * 2 - 1) * (0.95 + Math.random() * 0.1);
+    function synthesizeStroke(name, sampleRate, random = Math.random) {
+        const stroke = STROKES[name];
+        const base = stroke.drum === 'dayan' ? DAYAN_HZ : BAYAN_HZ;
+        const vary = db => (random() * 2 - 1) * db;
+        const [glideDepth, glideTime] = stroke.glide || [0, 1];
+        const depth = glideDepth * (0.6 + random() * 0.8);
+
+        // Neighbouring parts of the head move in opposite directions, so modes differ in sign.
+        const fixed = seededRandom(stroke.drum === 'dayan' ? 11 : 23);
+        const sign = () => (fixed() < 0.5 ? -1 : 1);
+
+        const partials = stroke.modes.map(([ratio, db, decay]) => ({
+            hz: base * ratio, amp: sign() * dbToGain(db + vary(1)), decay,
+        }));
+        stroke.skin.forEach(([low, high, count, db, decay]) => {
+            for (let i = 0; i < count; i++) {
+                const position = (i + fixed()) / count;
+                const hz = low * Math.pow(high / low, position);
+                partials.push({
+                    hz,
+                    amp: sign() * dbToGain(db - 14 * position + vary(3)),
+                    decay: decay * (1.3 - 0.6 * position),
+                });
+            }
+        });
+
+        const longest = Math.max(...partials.map(partial => partial.decay));
+        const samples = new Float32Array(Math.ceil(sampleRate * Math.min(2.8, longest * 1.25 + 0.02)));
+
+        partials.forEach(({ hz, amp, decay }) => {
+            if (hz > sampleRate * 0.45) return;
+            const end = Math.min(samples.length, Math.ceil(sampleRate * decay * 1.25));
+            const damping = Math.exp(-6.908 / (decay * sampleRate));
+            const step = 2 * Math.PI * hz / sampleRate;
+            const glideDecay = Math.exp(-1 / (glideTime * sampleRate));
+            let level = amp;
+            let bend = depth;
+            let phase = 0;
+            for (let i = 0; i < end; i++) {
+                samples[i] += Math.sin(phase) * level;
+                phase += step * (1 + bend);
+                level *= damping;
+                bend *= glideDecay;
+            }
+        });
+
+        const [cutoff, tapDb, tapDecay] = stroke.tap;
+        const smoothing = 1 - Math.exp(-2 * Math.PI * cutoff / sampleRate);
+        const tapDamping = Math.exp(-6.908 / (tapDecay * sampleRate));
+        const tapEnd = Math.min(samples.length, Math.ceil(sampleRate * tapDecay * 1.25));
+        let tapLevel = dbToGain(tapDb + vary(1.5)) * 2;
+        let filtered = 0;
+        for (let i = 0; i < tapEnd; i++) {
+            filtered += smoothing * (random() * 2 - 1 - filtered);
+            samples[i] += filtered * tapLevel;
+            tapLevel *= tapDamping;
         }
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf;
-        const filt = audioCtx.createBiquadFilter();
-        filt.type = filterType;
-        filt.frequency.setValueAtTime(filterFreq, startTime);
-        filt.Q.setValueAtTime(filterQ, startTime);
-        if (frequencyEnd !== filterFreq) {
-            filt.frequency.exponentialRampToValueAtTime(Math.max(1, frequencyEnd), startTime + decay);
+
+        // A fingertip is soft, so the hit builds over about a millisecond.
+        const contact = sampleRate * 0.001;
+        const fade = sampleRate * 0.02;
+        for (let i = 0; i < samples.length; i++) {
+            samples[i] *= stroke.gain * Math.min(1, i / contact, (samples.length - i) / fade);
         }
-        if (qEnd !== filterQ) filt.Q.linearRampToValueAtTime(qEnd, startTime + decay);
-        const env = audioCtx.createGain();
-        const attackEnd = startTime + Math.max(0.0002, Math.min(attack, decay * 0.35));
-        env.gain.setValueAtTime(0.0001, startTime);
-        env.gain.exponentialRampToValueAtTime(Math.max(0.0001, amp), attackEnd);
-        env.gain.exponentialRampToValueAtTime(0.0001, startTime + decay);
-        src.connect(filt).connect(env);
-        src.start(startTime);
-        src.stop(startTime + decay + 0.01);
-        return env;
+        return samples;
+    }
+
+    // A few takes of every stroke are kept so repeated hits are not identical.
+    const strokeTakes = {};
+    let strokeTakesRate = 0;
+
+    function addStrokeTake(name) {
+        const samples = synthesizeStroke(name, audioCtx.sampleRate);
+        const buffer = audioCtx.createBuffer(1, samples.length, audioCtx.sampleRate);
+        buffer.getChannelData(0).set(samples);
+        strokeTakes[name].buffers.push(buffer);
+    }
+
+    function prepareStrokes() {
+        if (strokeTakesRate === audioCtx.sampleRate) return;
+        strokeTakesRate = audioCtx.sampleRate;
+        const names = Object.keys(STROKES);
+        names.forEach(name => {
+            strokeTakes[name] = { buffers: [], next: 0 };
+            addStrokeTake(name);
+        });
+        // Build the remaining takes one at a time so the first click is not held up.
+        const pending = [];
+        for (let take = 1; take < STROKE_VARIANTS; take++) pending.push(...names);
+        const buildNext = () => {
+            if (!pending.length) return;
+            addStrokeTake(pending.shift());
+            setTimeout(buildNext, 15);
+        };
+        setTimeout(buildNext, 15);
     }
 
     // Master output with limiter
     let masterGain = null;
     let compressor = null;
-    let dryGain = null;
-    let room = null;
-    let roomGain = null;
+    let drumOutputs = null;
+    let ringing = null;
+    let outputReadyAt = 0;
 
+    // Short, dark stereo tail of a small room.
     function createRoomImpulse() {
-        const duration = 0.11;
-        const length = Math.ceil(audioCtx.sampleRate * duration);
-        const impulse = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
-        const data = impulse.getChannelData(0);
-        for (let i = 0; i < length; i++) {
-            const envelope = Math.pow(1 - i / length, 5);
-            data[i] = (Math.random() * 2 - 1) * envelope * 0.13;
+        const length = Math.ceil(audioCtx.sampleRate * 0.35);
+        const impulse = audioCtx.createBuffer(2, length, audioCtx.sampleRate);
+        for (let channel = 0; channel < 2; channel++) {
+            const data = impulse.getChannelData(channel);
+            const start = Math.ceil(audioCtx.sampleRate * (0.007 + channel * 0.002));
+            let filtered = 0;
+            let energy = 0;
+            for (let i = start; i < length; i++) {
+                const age = (i - start) / audioCtx.sampleRate;
+                const brightness = 0.12 + 0.35 * Math.exp(-age / 0.05);
+                filtered += brightness * (Math.random() * 2 - 1 - filtered);
+                data[i] = filtered * Math.exp(-6.908 * age / 0.33);
+                energy += data[i] * data[i];
+            }
+            for (let i = start; i < length; i++) data[i] /= Math.sqrt(energy);
         }
         return impulse;
     }
@@ -780,277 +915,126 @@
     function getMaster() {
         if (!masterGain) {
             compressor = audioCtx.createDynamicsCompressor();
-            compressor.threshold.value = -10;
-            compressor.knee.value = 10;
-            compressor.ratio.value = 3;
-            compressor.attack.value = 0.006;
-            compressor.release.value = 0.18;
+            compressor.threshold.value = -8;
+            compressor.knee.value = 8;
+            compressor.ratio.value = 4;
+            compressor.attack.value = 0.004;
+            compressor.release.value = 0.15;
             masterGain = audioCtx.createGain();
-            masterGain.gain.value = 0.72;
-            dryGain = audioCtx.createGain();
-            dryGain.gain.value = 0.94;
-            room = audioCtx.createConvolver();
-            room.buffer = createRoomImpulse();
+            masterGain.gain.value = 0.66;
+            const room = audioCtx.createConvolver();
             room.normalize = false;
-            roomGain = audioCtx.createGain();
-            roomGain.gain.value = 0.055;
-            compressor.connect(dryGain).connect(masterGain);
+            room.buffer = createRoomImpulse();
+            const roomGain = audioCtx.createGain();
+            roomGain.gain.value = 0.11;
+            compressor.connect(masterGain);
             compressor.connect(room).connect(roomGain).connect(masterGain);
             masterGain.connect(audioCtx.destination);
-        }
-        return compressor;
-    }
 
-    function addModes(dest, at, level, modes, options = {}) {
-        const { decayScale = 1, detune = 0.006 } = options;
-        modes.forEach(([frequency, amplitude, decay, startRatio = 1]) => {
-            const mode = partial(frequency, level * amplitude, decay * decayScale, at, {
-                detune,
-                startRatio,
+            drumOutputs = {};
+            [['dayan', 0.14], ['bayan', -0.14]].forEach(([drum, position]) => {
+                const panner = audioCtx.createStereoPanner();
+                panner.pan.value = position;
+                panner.connect(compressor);
+                drumOutputs[drum] = panner;
             });
-            mode.connect(dest);
+            ringing = { dayan: [], bayan: [] };
+            // A new compressor fades in, which would swallow the attack of the first stroke.
+            outputReadyAt = audioCtx.currentTime + 0.1;
+        }
+        return drumOutputs;
+    }
+
+    // A new stroke puts a hand back on the drumhead, which stops whatever was ringing on it.
+    function chokeAt(gainNode, at) {
+        gainNode.gain.setTargetAtTime(0, at, 0.009);
+    }
+
+    function strike(name, at, level, options = {}) {
+        const { force = 1, ring = 1 } = options;
+        const { drum } = STROKES[name];
+        const output = getMaster()[drum];
+        const takes = strokeTakes[name];
+        const source = audioCtx.createBufferSource();
+        source.buffer = takes.buffers[takes.next % takes.buffers.length];
+        takes.next++;
+
+        // Softer strokes excite fewer high overtones.
+        const tone = audioCtx.createBiquadFilter();
+        tone.type = 'highshelf';
+        tone.frequency.value = 1100;
+        tone.gain.value = 14 * Math.log10(Math.max(0.1, force));
+
+        const gain = audioCtx.createGain();
+        gain.gain.value = level * (0.95 + Math.random() * 0.1);
+        source.connect(tone).connect(gain).connect(output);
+        source.start(at);
+
+        const SAME_STROKE = 0.006;
+        const voices = ringing[drum].filter(voice => voice.end > audioCtx.currentTime);
+        voices.forEach(voice => {
+            if (voice.start < at - SAME_STROKE) chokeAt(voice.gain, at);
         });
+        const following = voices.filter(voice => voice.start > at + SAME_STROKE).map(voice => voice.start);
+        if (following.length) chokeAt(gain, Math.min(...following));
+        if (ring < 1) gain.gain.setTargetAtTime(0, at + 0.02, 0.06 * ring);
+        voices.push({ gain, start: at, end: at + source.buffer.duration });
+        ringing[drum] = voices;
     }
 
-    function playNaAt(dest, at, level, options = {}) {
-        const { decayScale = 1, brightness = 1 } = options;
-        const click = noiseBurst('bandpass', 2900 * brightness, 1.6, level * 0.16, 0.006 * decayScale, at);
-        click.connect(dest);
-        const skin = noiseBurst('bandpass', 1050 * brightness, 1.1, level * 0.07, 0.038 * decayScale, at, {
-            frequencyEnd: 760 * brightness,
-        });
-        skin.connect(dest);
-        addModes(dest, at, level, [
-            [430, 0.12, 0.08],
-            [565, 0.27, 0.16],
-            [760, 0.23, 0.14],
-            [1005, 0.11, 0.09],
-            [1280, 0.05, 0.055],
-        ], { decayScale, detune: 0.01 });
-    }
-
-    function playTeAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        playNaAt(dest, at, level, { decayScale: 0.26 * decayScale, brightness: 1.05 });
-    }
-
-    function playTinAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        const click = noiseBurst('highpass', 3150, 0.8, level * 0.085, 0.005 * decayScale, at);
-        click.connect(dest);
-        const skin = noiseBurst('bandpass', 1750, 1.1, level * 0.035, 0.025 * decayScale, at, {
-            frequencyEnd: 1250,
-        });
-        skin.connect(dest);
-        addModes(dest, at, level, [
-            [292, 0.38, 0.68, 1.012],
-            [562, 0.29, 0.54, 1.008],
-            [842, 0.22, 0.43, 1.006],
-            [1128, 0.11, 0.27],
-            [1402, 0.055, 0.18],
-        ], { decayScale, detune: 0.004 });
-    }
-
-    function playTunAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        const touch = noiseBurst('lowpass', 1350, 0.7, level * 0.07, 0.01 * decayScale, at);
-        touch.connect(dest);
-        addModes(dest, at, level, [
-            [270, 0.42, 0.92, 1.008],
-            [505, 0.17, 0.58],
-            [748, 0.18, 0.5],
-            [990, 0.1, 0.34],
-            [1245, 0.045, 0.22],
-        ], { decayScale, detune: 0.004 });
-    }
-
-    function playGeAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        const thud = noiseBurst('lowpass', 430, 0.75, level * 0.18, 0.03 * decayScale, at, {
-            frequencyEnd: 180,
-        });
-        thud.connect(dest);
-        const skin = noiseBurst('bandpass', 230, 0.9, level * 0.09, 0.075 * decayScale, at, {
-            frequencyEnd: 145,
-        });
-        skin.connect(dest);
-        addModes(dest, at, level, [
-            [74, 0.52, 0.58, 1.52],
-            [112, 0.2, 0.38, 1.22],
-            [185, 0.09, 0.22],
-            [294, 0.05, 0.13],
-        ], { decayScale, detune: 0.016 });
-    }
-
-    function playKeAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        const slap = noiseBurst('bandpass', 520, 1.1, level * 0.2, 0.027 * decayScale, at, {
-            frequencyEnd: 260,
-        });
-        slap.connect(dest);
-        const click = noiseBurst('bandpass', 1550, 1.5, level * 0.065, 0.008 * decayScale, at);
-        click.connect(dest);
-        addModes(dest, at, level, [
-            [118, 0.19, 0.045, 1.34],
-            [205, 0.06, 0.03],
-        ], { decayScale, detune: 0.02 });
-    }
-
-    function playDhaAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        playGeAt(dest, at, level * 0.68, { decayScale: 0.78 * decayScale });
-        playNaAt(dest, at + 0.0012, level * 0.92, { decayScale: 0.9 * decayScale });
-    }
-
-    function playDhinAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        playGeAt(dest, at, level * 0.6, { decayScale: 0.78 * decayScale });
-        playTinAt(dest, at + 0.0008, level * 0.88, { decayScale: 0.86 * decayScale });
-    }
-
-    function playDhiAt(dest, at, level, options = {}) {
-        playDhinAt(dest, at, level, options);
-    }
-
-    function playRAt(dest, at, level, options = {}) {
-        const { decayScale = 1 } = options;
-        playNaAt(dest, at, level * 0.72, { decayScale: 0.32 * decayScale, brightness: 1.08 });
-    }
-
-    function playDhirAt(dest, at, level, stepDur) {
-        const gap = stepDur / 2;
-        playDhiAt(dest, at, level * 0.55, { decayScale: 0.38 });
-        playRAt(dest, at + gap, level * 0.42, { decayScale: 0.3 });
-    }
-
-    function playTablaSound(type, velocity = 1.0, stepDur = 0.125) {
+    function playTablaSound(type, velocity = 1.0, stepDur = 0.125, force = 1) {
         ensureAudio();
-        const now = audioCtx.currentTime;
-        const v = velocity * 0.5;
-        const dest = getMaster();
-        // stepDur = duration of one 16th note in seconds (passed from caller)
-        // Compound bols use fractions of stepDur for sub-bol spacing
+        getMaster();
+        const now = Math.max(audioCtx.currentTime, outputReadyAt);
+        const hit = (name, at, level, ring = 1) => strike(name, at, velocity * level, { force, ring });
+        // stepDur = duration of one step in seconds. Compound bols divide it evenly.
+        const half = now + stepDur / 2;
+        const quarter = stepDur / 4;
 
-        switch(type) {
+        switch (type) {
+            // Single strokes
+            case 'na': hit('na', now, 1); break;
+            case 'tin': hit('tin', now, 0.85); break;
+            case 'tun': hit('tun', now, 0.8); break;
+            case 'ge': hit('ge', now, 0.75); break;
+            case 'ke': hit('ke', now, 1); break;
 
-            // ============================================================
-            // NA / TA — Dayan, ring finger mutes, index strikes edge
-            // Fundamental suppressed (~270Hz muted). Prominent energy at
-            // ~550Hz, ~770Hz double peak, ~1000Hz. Short-medium sustain.
-            // Sharp attack transient. Damped resonance.
-            // ============================================================
-            case 'na': {
-                playNaAt(dest, now, v);
+            // Both drums together
+            case 'dha':
+                hit('ge', now, 1);
+                hit('na', now + 0.0012, 0.95);
                 break;
-            }
-
-            // ============================================================
-            // TIN / TEEN — Dayan, open resonant bell-like ring
-            // Fundamental ~300Hz, harmonics at ~550Hz, ~810Hz. Long sustain.
-            // ============================================================
-            case 'tin': {
-                playTinAt(dest, now, v);
+            case 'dhin':
+                hit('ge', now, 1);
+                hit('tin', now + 0.0008, 0.95);
                 break;
-            }
 
-            // ============================================================
-            // TUN — Dayan, all fingers strike center and release
-            // Fundamental ~272Hz, longest sustain. Harmonics at ~500,
-            // 748, 984, 1248Hz.
-            // ============================================================
-            case 'tun': {
-                playTunAt(dest, now, v);
+            // Two strokes, half a step each
+            case 'tak':
+                hit('na', now, 0.8, 0.8);
+                hit('ke', half, 0.75);
                 break;
-            }
+            case 'kete':
+                hit('ke', now, 0.8);
+                hit('te', half, 0.8);
+                break;
+            case 'tete':
+                hit('te', now, 0.85);
+                hit('te', half, 0.75);
+                break;
+            case 'dhir':
+                hit('ge', now, 0.8);
+                hit('te', now + 0.0008, 0.8);
+                hit('te', half, 0.65);
+                break;
 
-            // ============================================================
-            // GE / GHE — Bayan (bass drum), open stroke
-            // Deep bass ~100Hz with pitch bend, peaks at ~290Hz, ~450Hz.
-            // ============================================================
-            case 'ge': {
-                playGeAt(dest, now, v);
+            // Ti-Ra-Ki-Ta, a quarter step each
+            case 'tirakita':
+                hit('te', now, 0.8);
+                hit('te', now + quarter, 0.65);
+                hit('ke', now + quarter * 2, 0.7);
+                hit('te', now + quarter * 3, 0.85);
                 break;
-            }
-
-            // ============================================================
-            // KE / KAT — Bayan, damped/closed stroke
-            // Diffuse spectrum, rapidly decaying. No clear pitch.
-            // ============================================================
-            case 'ke': {
-                playKeAt(dest, now, v);
-                break;
-            }
-
-            // ============================================================
-            // DHA — Both drums simultaneously: Ge (bayan) + Na (dayan)
-            // ============================================================
-            case 'dha': {
-                playDhaAt(dest, now, v);
-                break;
-            }
-
-            // ============================================================
-            // DHIN — Both drums simultaneously: Ge (bayan) + Tin (dayan)
-            // ============================================================
-            case 'dhin': {
-                playDhinAt(dest, now, v);
-                break;
-            }
-
-            // ============================================================
-            // TIRAKITA — Rapid 4-stroke ornamental pattern: Ti-Ra-Ki-Ta
-            // Sub-bol gap scales with BPM: each sub-bol is spaced at
-            // 1/4 of the step duration, so 4 sub-bols fill one step.
-            // ============================================================
-            case 'tirakita': {
-                const gap = stepDur / 4;
-                playTinAt(dest, now, v * 0.42, { decayScale: 0.2 });
-                playNaAt(dest, now + gap, v * 0.48, { decayScale: 0.18, brightness: 1.08 });
-                playKeAt(dest, now + gap * 2, v * 0.42, { decayScale: 0.2 });
-                playNaAt(dest, now + gap * 3, v * 0.46, { decayScale: 0.18, brightness: 1.12 });
-                break;
-            }
-
-            // ============================================================
-            // TAK — Two articulated sounds: Ta-K.
-            // Each stroke occupies half of the step so they remain distinct.
-            // ============================================================
-            case 'tak': {
-                const gap = stepDur / 2;
-                playNaAt(dest, now, v * 0.72, { decayScale: 0.3, brightness: 1.12 });
-                playKeAt(dest, now + gap, v * 0.48, { decayScale: 0.32 });
-                break;
-            }
-
-            // ============================================================
-            // KETE — Two articulated sounds: Ke-Te.
-            // Each stroke occupies half of the step so they remain distinct.
-            // ============================================================
-            case 'kete': {
-                const gap = stepDur / 2;
-                playKeAt(dest, now, v * 0.56, { decayScale: 0.34 });
-                playTeAt(dest, now + gap, v * 0.5, { decayScale: 0.3 });
-                break;
-            }
-
-            // ============================================================
-            // TETE (Ti-Ta) — Dayan, double damped stroke on syahi
-            // Two sub-bols evenly divide the step duration.
-            // ============================================================
-            case 'tete': {
-                const gap = stepDur / 2;
-                playNaAt(dest, now, v * 0.48, { decayScale: 0.28, brightness: 1.04 });
-                playNaAt(dest, now + gap, v * 0.43, { decayScale: 0.24, brightness: 1.1 });
-                break;
-            }
-
-            // ============================================================
-            // DHIR — One articulated Dhi-R.
-            // ============================================================
-            case 'dhir': {
-                playDhirAt(dest, now, v, stepDur);
-                break;
-            }
         }
     }
 
@@ -1093,9 +1077,13 @@
         return pct / 100;
     }
 
+    function getStrokeForce(vel) {
+        const forces = { high: 1.0, med: 0.6, low: 0.3 };
+        return forces[vel] || forces.high;
+    }
+
     function getVelocityValue(trackId, vel) {
-        const velMap = { high: 1.0, med: 0.6, low: 0.3 };
-        return (velMap[vel] || velMap.high) * getTrackVolumeMultiplier(trackId);
+        return getStrokeForce(vel) * getTrackVolumeMultiplier(trackId);
     }
 
     // Initialize grid
@@ -1332,7 +1320,7 @@
                 ensureAudio();
                 const track = TRACKS.find(t => t.id === trackId);
                 const stepDur = getStepDurationSeconds();
-                playTablaSound(track.type, getVelocityValue(trackId, currentVelocity), stepDur);
+                playTablaSound(track.type, getVelocityValue(trackId, currentVelocity), stepDur, getStrokeForce(currentVelocity));
             }
         } else if (dragMode === 'clear') {
             if (grid[trackId][step]) {
@@ -1382,7 +1370,7 @@
             ensureAudio();
             const track = TRACKS.find(t => t.id === trackId);
             const stepDur = getStepDurationSeconds();
-            playTablaSound(track.type, getVelocityValue(trackId, currentVelocity), stepDur);
+            playTablaSound(track.type, getVelocityValue(trackId, currentVelocity), stepDur, getStrokeForce(currentVelocity));
         }
     }
 
@@ -1404,10 +1392,14 @@
     // ===== PLAYBACK =====
     function startPlayback() {
         ensureAudio();
+        getMaster();
         isPlaying = true;
         currentStep = -1;
         updatePlayButton();
-        scheduleNext();
+        // Wait for a newly created output, so the first beat is not late against the second.
+        const warmUp = Math.max(0, outputReadyAt - audioCtx.currentTime) * 1000;
+        clearTimeout(schedulerTimerId);
+        schedulerTimerId = setTimeout(scheduleNext, warmUp);
     }
 
     function stopPlayback() {
@@ -1435,7 +1427,7 @@
         TRACKS.forEach(track => {
             const vel = grid[track.id][step];
             if (vel) {
-                playTablaSound(track.type, getVelocityValue(track.id, vel), stepDur);
+                playTablaSound(track.type, getVelocityValue(track.id, vel), stepDur, getStrokeForce(vel));
             }
         });
     }

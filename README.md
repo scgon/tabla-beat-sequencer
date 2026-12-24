@@ -59,6 +59,27 @@ the most consistent browser behavior.
 5. Use **Copy Pattern** to save a pattern as text, then use **Import Pattern**
    to restore it.
 
+## How the sounds are made
+
+Every stroke is synthesized from the vibration modes of a tabla head plus a
+short burst of finger noise. The values live in the `STROKES` table in
+`index.html`: each mode has a frequency, a level, and a fade time.
+
+They were set by measuring recorded strokes from several players and tablas:
+
+- **Na** is led by the 3rd harmonic of the dayan, **Tin** by the 2nd, and
+  **Tun** by the fundamental, which rings for about two seconds.
+- **Ge** has one strong bass tone that settles slightly in pitch after the hit.
+- **Te** and **Ke** are short knocks with no clear pitch.
+- A new stroke stops whatever is still ringing on the same drum, as the
+  player's hand does.
+- Softer strokes are darker as well as quieter, and repeated strokes vary
+  slightly.
+
+The reference recordings are the
+[4-way Tabla Stroke Classification dataset](https://zenodo.org/record/7110248)
+(Rohit, Bhattacharjee and Rao, CC BY 4.0). No audio from it is included here.
+
 ## Technology
 
 - HTML
