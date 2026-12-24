@@ -1,0 +1,150 @@
+/* Stage: the taal, the drums and the transport */
+
+.stage { background: var(--tan); }
+
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 32px;
+    padding-top: 14px;
+}
+
+.logo {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 24px;
+    font-weight: 800;
+    font-stretch: 115%;
+    line-height: 1;
+}
+
+.logo span { font-weight: 600; color: var(--pink); }
+
+.preset-row {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--panel);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.preset-btn {
+    flex: none;
+    min-height: 40px;
+    padding: 2px 16px 0;
+    border-radius: 999px;
+    font-weight: 600;
+    transition: background 0.15s;
+}
+
+.preset-btn:hover { background: var(--tan); }
+.preset-btn:focus-visible { outline-offset: -3px; }
+.preset-meta { margin-left: 3px; color: var(--ink-soft); font-weight: 500; }
+
+.preset-btn.active-preset { background: var(--pink); color: #fff; }
+.preset-btn.active-preset .preset-meta { color: #ffd9e6; }
+
+.stage-main {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 640px) minmax(220px, 1fr);
+    align-items: center;
+    gap: 24px;
+    padding-block: 8px 20px;
+}
+
+.taal-name {
+    font-size: clamp(38px, 4.2vw, 60px);
+    font-weight: 800;
+    font-stretch: 85%;
+    line-height: 1;
+}
+
+.taal-deva { font-size: 24px; font-weight: 600; line-height: 1.3; color: var(--pink); }
+.taal-shape { margin-top: 4px; color: var(--ink); }
+
+.now { margin-top: 22px; }
+
+.now-bol {
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.now-beat { font-variant-numeric: tabular-nums; }
+
+.drums { display: block; width: 100%; max-height: 350px; user-select: none; -webkit-user-select: none; }
+
+.zone { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+.zone > :first-child { transition: filter 0.15s; }
+.zone:hover > :first-child { filter: brightness(1.07); }
+.zone.syahi-zone:hover > :first-child { filter: brightness(1.6); }
+.zone:focus-visible > :first-child { stroke: var(--teal); stroke-width: 5; }
+.hit { opacity: 0; pointer-events: none; }
+
+.bead { fill: #fff; stroke: var(--syahi); stroke-width: 1.5; }
+.bead.vibhag { fill: var(--teal-light); stroke: var(--syahi); }
+.bead.now { fill: var(--pink); stroke: var(--syahi); stroke-width: 2.5; }
+
+.controls { display: grid; gap: 18px; }
+
+.btn-play {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 60px;
+    border-radius: 999px;
+    background: var(--pink);
+    color: #fff;
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+    transition: background 0.15s, transform 0.1s;
+}
+
+.btn-play:hover { background: var(--pink-lift); }
+.btn-play:active { transform: scale(0.97); }
+.btn-play:focus-visible { outline-color: var(--ink); }
+.btn-play svg { width: 22px; height: 22px; fill: currentColor; }
+.btn-play span { padding-top: 4px; }
+
+.dial-top { display: flex; align-items: baseline; justify-content: space-between; }
+.dial-top label { font-weight: 600; }
+.dial-top output { font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* Sliders: a wooden gatta riding on a leather strap */
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 30px;
+    background: linear-gradient(var(--wood), var(--wood)) center / 100% 5px no-repeat;
+    cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 34px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: linear-gradient(#dc9450, var(--wood) 75%, #6b3516);
+    box-shadow: 0 2px 0 rgba(27, 18, 21, 0.45);
+}
+
+input[type="range"]::-moz-range-thumb {
+    width: 34px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: linear-gradient(#dc9450, var(--wood) 75%, #6b3516);
+    box-shadow: 0 2px 0 rgba(27, 18, 21, 0.45);
+}

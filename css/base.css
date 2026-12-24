@@ -1,0 +1,59 @@
+/* Colours, sizes and page-wide defaults */
+
+:root {
+    color-scheme: light;
+
+    /* Tan ground */
+    --tan: #d6b27e;
+    --tan-deep: #b98f59;
+    --page: #efdfc2;
+    --panel: #e2c99f;
+    --cell: #f5e9d2;
+    --cell-alt: #ebd9b8;
+
+    /* Accents */
+    --pink: #ad0f4d;
+    --pink-lift: #c92563;
+    --teal: #0f7d79;
+    --teal-light: #35b3ad;
+    --teal-pale: #93d3ce;
+
+    /* Drum */
+    --skin: #f9ead0;
+    --skin-edge: #e6c997;
+    --syahi: #1b1215;
+    --wood: #8c4a22;
+    --wood-light: #bd7337;
+    --metal: #b9bdc7;
+
+    --ink: #35201a;
+    --ink-soft: #684730;
+
+    --gutter: clamp(16px, 3vw, 40px);
+    --row: 36px;
+    --beat-head: 62px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; min-width: 0; }
+
+html {
+    background: var(--page);
+    scrollbar-color: var(--pink) var(--page);
+}
+
+body {
+    color: var(--ink);
+    font: 500 16px/1.4 'Anek Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', system-ui, sans-serif;
+    min-height: 100vh;
+    overflow-x: clip;
+}
+
+button, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+
+.wrap {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding-inline: var(--gutter);
+}
